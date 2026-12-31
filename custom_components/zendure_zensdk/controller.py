@@ -24,6 +24,7 @@ from .const import (
     CHARGE_MODES,
     CHARGING,
     CONTROL_INTERVAL,
+    DIRECTION_PAUSE,
     DISCHARGE_MODES,
     DISCHARGING,
     DOMAIN,
@@ -32,6 +33,7 @@ from .const import (
     MODE_QUICK_CHARGE,
     MODE_QUICK_DISCHARGE,
     MODE_STANDBY,
+    NEAR_ZERO_POWER,
     OPERATION_MODES,
     RECOMMENDED_DEFAULTS,
     SETTING_CHARGE_BUFFER,
@@ -106,8 +108,8 @@ class ZendureController:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._busy = False
         self._since: dict[str, float] = {}
-        self._last_charging_mode: str | None = None
-        self._charging_mode_since = time.monotonic()
+        self._direction_seen: dict[str, float] = {}
+        self._last_load = float("-inf")
         self._lock_armed = True
         self._ready = False
 
@@ -222,13 +224,21 @@ class ZendureController:
         return now - self._since.setdefault(key, now) >= seconds
 
     def _on_update(self) -> None:
-        mode = self.coordinator.charging_mode
-        if mode != self._last_charging_mode:
-            self._last_charging_mode = mode
-            self._charging_mode_since = time.monotonic()
+        """Remember when the battery last charged / discharged."""
+        now = time.monotonic()
+        self._direction_seen[self.coordinator.charging_mode] = now
+        if abs(self.coordinator.power) >= NEAR_ZERO_POWER:
+            self._last_load = now
 
-    def _charging_mode_held(self, seconds: float) -> bool:
-        return time.monotonic() - self._charging_mode_since >= seconds
+    def _settled(self, direction: str) -> bool:
+        """True if the opposite direction may start after `direction`.
+
+        `direction` must have ended DIRECTION_PAUSE seconds ago; a single 0 W
+        reading is not enough (upstream #383). A few watts of idle power for that
+        long also count as ended, otherwise they would block the start forever.
+        """
+        ended = min(self._direction_seen.get(direction, float("-inf")), self._last_load)
+        return time.monotonic() - ended >= DIRECTION_PAUSE
 
     def _daylight(self) -> bool:
         today = dt_util.now().date()
@@ -329,6 +339,18 @@ class ZendureController:
         )
         protection_charging = self.get(SETTING_PROTECTION_CHARGING)
         if not protection:
+            # Switched off by hand while charging: stop. Other modes (Manual, Quick)
+            # have already set their own power.
+            if (
+                protection_charging
+                and mode in (MODE_STANDBY, *SMART_MODES)
+                and set_charge != 0
+                and not await self._write(
+                    {"acMode": 1, "inputLimit": 0},
+                    "Battery SoC protection disabled, charge power 0 W",
+                )
+            ):
+                return  # repeated in the next run
             await self._set_protection_charging(False)
         # Stop path (upstream #317): independent of daylight/export and of the
         # exact read-back value (some devices report e.g. 1000 instead of 1200).
@@ -462,7 +484,7 @@ class ZendureController:
         status = c.soc_limit_status
         set_charge = int(_f(p.get("inputLimit")))
         set_discharge = int(_f(p.get("outputLimit")))
-        near_zero = -30 < power < 30
+        near_zero = abs(power) < NEAR_ZERO_POWER
         prot_off = self.get(SETTING_SOC_PROTECTION_DISABLED)
         locked = self.get(SETTING_DISCHARGE_LOCK)
 
@@ -497,14 +519,11 @@ class ZendureController:
             return
 
         # Start discharging (75 % of demand)
-        charging_settled = not (
-            c.charging_mode == CHARGING and not self._charging_mode_held(9)
-        )
         if (
             can_discharge
             and meter > self.get(SETTING_START_DISCHARGING_AT)
             and near_zero
-            and charging_settled
+            and self._settled(CHARGING)
         ):
             target = discharge_target(0.75)
             await self._write(
@@ -523,14 +542,11 @@ class ZendureController:
                 return
 
         # Start charging (75 % of surplus)
-        discharging_settled = not (
-            c.charging_mode == DISCHARGING and not self._charging_mode_held(9)
-        )
         if (
             can_charge
             and meter < self.get(SETTING_START_CHARGING_AT)
             and near_zero
-            and discharging_settled
+            and self._settled(DISCHARGING)
         ):
             target = charge_target(0.75)
             await self._write(

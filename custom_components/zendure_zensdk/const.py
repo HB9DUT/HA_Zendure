@@ -11,6 +11,8 @@ CONF_BATTERY_ORDER = "battery_order"
 
 DEFAULT_SCAN_INTERVAL = 2
 CONTROL_INTERVAL = 5
+DIRECTION_PAUSE = 9  # seconds between charging and discharging
+NEAR_ZERO_POWER = 30  # W, below this the battery counts as idle
 MAX_PACKS = 6
 
 # Operation modes

@@ -153,7 +153,7 @@ wir übernommen haben. Stand 2026-12-31, keiner davon ist im Original behoben:
 | #183 | `sensor.zendure_power` zeigt bei PV-Betrieb teils die falsche Richtung (Ableitung aus `pass`). | Gleiche Formel in `coordinator.py` (`power`). Betrifft Anlagen mit PV. |
 | #328 | Smart Matching bei SoC genau = Min-SoC: Der Entladen-Ausgleich verlangt SoC > Min, die Entladeleistung bleibt deshalb auf dem letzten Wert stehen. „Laden starten“ verlangt eine ruhende Batterie, also wird bei PV-Überschuss minutenlang weiter entladen und eingespeist, bis das BMS stoppt. Vorschlag im Issue: bei SoC <= Min nur noch herunterregeln bzw. `outputLimit` 0, wenn Einspeisung unter „Start Charging At“. Gemeldet auf einem SF 4000 Mix AC+. | Ja, `_smart` hat dieselben Bedingungen (`can_discharge` mit `soc > min_soc`). Mit `Full Cycle Automatic` (Standard an) stoppt die Entladesperre das Entladen beim Min-SoC. Ist der Schalter aus, ist ein eigener Fix offen. |
 | #331 | Off-Grid: Die Leistung der Off-Grid-Steckdose zählt als Entladung ins Haus (Ableitung aus `packInputPower`), das Haus wird überversorgt und es wird eingespeist; im Leerlauf bleibt die Leistung negativ, Laden startet nie. Die AC-Durchleitungsregel greift nur bei exakter Gleichheit. Vorschlag: `gridOffPower` von `packInputPower` abziehen. | Ja, gleiche Formel in `coordinator.py` (`power`) und gleiche Regel in `_system`. Nur bei Nutzung der Off-Grid-Steckdose. |
-| #383 | Die 9-Sekunden-Pause zwischen Laden und Entladen wird umgangen: Eine einzige Messung mit 0 W setzt den Lademodus auf Standby, danach startet sofort die Gegenrichtung. Folge: mehr Relais-Wechsel. | Ja, `charging_settled` und `discharging_settled` in `_smart` haben dieselbe Bedingung. Eigener Fix offen. |
+| #383 | Die 9-Sekunden-Pause zwischen Laden und Entladen wird umgangen: Eine einzige Messung mit 0 W setzt den Lademodus auf Standby, danach startet sofort die Gegenrichtung. Folge: mehr Relais-Wechsel. | Bei uns behoben in 1.4.2, siehe „Bewusste Abweichungen“. |
 
 Nicht relevant: #313 (Probleme mit YAML-Helfern unter Home Assistant 2026.10, bei einer Integration nicht
 vorhanden), #316 (geschlossen, Konfiguration der Standby-Verzögerung), #339 (Template-Fehler mit
@@ -176,13 +176,19 @@ sondern bei einer Änderung des Originals bewusst entscheiden.
   vom zurückgemeldeten `inputLimit`. Die Stopp-Bedingung des Originals (SoC gerundet = Min, Ladeleistung 1200 W)
   gilt zusätzlich. 1200 W wird nur geschrieben, wenn der
   Schutz noch nicht lädt oder das Gerät 0 W meldet, nicht bei jeder Abweichung des zurückgemeldeten Werts.
+- SoC-Schutz von Hand ausgeschaltet, während er lädt: In Standby und den Smart-Modi wird das Laden gestoppt
+  (`inputLimit` 0, bei Fehlschlag wiederholt). Das Original lädt weiter.
+- Pause beim Richtungswechsel (Original-Issue #383): Die Gegenrichtung startet erst, wenn die andere Richtung
+  seit 9 s (`DIRECTION_PAUSE`) beendet ist (`_settled`). Im Original genügt eine einzige Messung mit 0 W. Liegt die
+  Leistung 9 s lang unter 30 W (`NEAR_ZERO_POWER`), gilt die Richtung ebenfalls als beendet, sonst würde ein
+  Leerlaufverbrauch von wenigen Watt den Start dauernd sperren. Dieselbe Richtung startet ohne Pause wieder.
 - *Manual* bei 0 W: Das Original hat zwei Regeln, die bei 0 W abwechselnd greifen (Laden und Entladen
   umschalten). Bei uns: positiv = laden, negativ = entladen, 0 = stoppen. Geprüft wird nur das jeweils
   relevante Limit (das andere bliebe sonst bei jedem Durchlauf ungleich und würde endlos geschrieben).
 - Die Bedingung `this.attributes.current == 0` beim Laden-Ausgleichen (verhindert überlappende Läufe) gibt
   es nicht. Stattdessen verhindert ein `_busy`-Schutz, dass sich zwei Durchläufe überlappen.
-- „Zustand seit n Sekunden“ (z. B. 9 s Laden, Standby seit n Minuten, Quick-Korrektur nach 10 s,
-  Netzmesser seit 60 s weg) ist selbst nachgebildet (`_held`, `_charging_mode_since`). Das Original nutzt
+- „Zustand seit n Sekunden“ (z. B. Standby seit n Minuten, Quick-Korrektur nach 10 s,
+  Netzmesser seit 60 s weg) ist selbst nachgebildet (`_held`). Das Original nutzt
   die `for:`-Bedingung von Home Assistant.
 - Der Abgleich von SoC-Grenzen, Leistungen und PV-Export (`_sync_device_settings`) schreibt alle
   abweichenden Werte in **einem** Aufruf und ist nicht exklusiv. Im Original sind es getrennte Regeln

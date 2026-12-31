@@ -34,14 +34,14 @@ muss zuerst aufgeräumt werden, sonst bekommen die neuen Entities ein `_2` im Na
 1. **Werte notieren** (oder Screenshot der alten Einstellungen): IP-Adresse, Min/Max-SoC,
    max. Lade- und Entladeleistung, Start-Schwellen, Puffer, Standby-Delay. Auch die Zählerstände
    (Energy Import/Export) sind nützlich, sie werden aber nicht übernommen.
-2. **Backup** erstellen (*Einstellungen > System > Backups*). Die Dateien von Package, Automation und
-   Dashboard bewahren Sie bis zum Schluss als Rückweg auf.
+2. **Backup** erstellen (*Einstellungen > System > Backups*). Bewahre die Dateien von Package, Automation und
+   Dashboard bis zum Schluss als Rückweg auf.
 3. **Alte Automation deaktivieren**, damit nicht zwei Regler dasselbe Gerät steuern.
 4. **Package entfernen:** die Datei `zendure_gielz1986_global.yaml` aus dem Ordner `packages` löschen oder
    verschieben. Danach Home Assistant neu starten.
 5. **Verwaiste Entities löschen:** *Einstellungen > Geräte & Dienste > Entitäten*, nach `zendure` und
    `dynamic` filtern. Alle Einträge mit dem Status „nicht mehr bereitgestellt“ (auch die alten `input_*`-Helfer)
-   auswählen und löschen. Die alte Automation kann jetzt ebenfalls gelöscht werden, wenn Sie sie nicht als Rückweg behalten.
+   auswählen und löschen. Die alte Automation kann jetzt ebenfalls gelöscht werden, wenn du sie nicht als Rückweg behältst.
 6. **Neue Integration installieren** (siehe oben) und HA neu starten.
 7. **Einstellungen eintragen:** Bei der ersten Einrichtung übernimmt die Integration die aktuellen
    Gerätewerte für Min/Max-SoC und die Leistungsgrenzen. Die übrigen Werte (Start-Schwellen, Puffer, Standby-Delay)
@@ -75,6 +75,10 @@ Standby nach Inaktivität, SoC-Schutz (Laden bis zum Minimum-SoC), Notabschaltun
 Netzmesser nach einer Minute, AC-Passthrough für den Off-Grid-Ausgang und der Abgleich von
 Min/Max-SoC, max. Lade-/Entladeleistung und PV-Export mit dem Gerät.
 
+Wechselt *Smart Matching* zwischen Laden und Entladen, wartet es mindestens 9 Sekunden, nachdem die andere
+Richtung beendet ist. Das spart Relais-Wechsel. In dieser Zeit (in der Praxis etwa 10 bis 15 Sekunden) deckt das
+Netz den Bedarf oder nimmt den Überschuss auf.
+
 Nicht im Original: Der Schalter `Discharge Lock Until Full` sperrt das Entladen in den Smart-Modi. Er
 schaltet sich aus, wenn der Akku `Discharge Lock Release SoC` erreicht (Standard 100 %, z. B. 80 % für eine
 frühere Freigabe; nie über dem maximalen erlaubten SoC). Mit dem Schalter
@@ -89,12 +93,28 @@ Automationen, die den Modus wechseln, heben ihn also nicht auf.
 Wird in der Integration berechnet und über Neustarts hinweg gespeichert: Energiezähler (`Energy Import`,
 `Energy Export`, `PV Import`, `PV Import Daily`), `RTE Total`, Wirkungsgrade (momentan und 24h-Mittel),
 `Indication Available/Required Energy`, Relay-Switch-Zähler, `Last Calibration` (und Tage) sowie
-`Home Energy Meter Target` und `Zero Import Duration Today`.
+`Home Energy Meter Target` und `Home Energy Zero Import Duration Today`. Bei der ersten Installation beginnen die
+Zähler bei 0.
+
+## Entitäten und Optionen
+
+Alles liegt unter einem Gerät namens *Zendure*. Die Entity-IDs heissen deshalb `sensor.zendure_power`,
+`sensor.zendure_total_state_of_charge`, `select.zendure_operation_mode`, `number.zendure_start_charging_at` usw.
+Die meisten Sensor-IDs sind gleich wie im Original-Package.
+
+Abfrageintervall, Netzleistungs-Sensor, IP-Adresse und Batterie-Reihenfolge änderst du über *Konfigurieren* bei der
+Integration. Ändert sich die IP-Adresse des Geräts, trage die neue dort ein.
+
+## Dashboard
+
+[`dashboard/zendure_dashboard.yaml`](dashboard/zendure_dashboard.yaml) verwendet die Entity-IDs dieser Integration.
+Füge den Inhalt im Raw-Konfigurationseditor eines Dashboards ein. Für die Diagramme wird
+[apexcharts-card](https://github.com/RomRider/apexcharts-card) aus HACS benötigt.
 
 ## Sicherheitshinweis
 
-Die Integration schreibt Leistungsgrenzen in Ihr Batteriesystem. Testen Sie zuerst mit niedriger Leistung
-im Modus *Manual* oder *Quick Charge*, bevor Sie *Smart Matching* aktivieren. Nutzung auf eigene Verantwortung.
+Die Integration schreibt Leistungsgrenzen in dein Batteriesystem. Teste zuerst mit niedriger Leistung
+im Modus *Manual* oder *Quick Charge*, bevor du *Smart Matching* aktivierst. Nutzung auf eigene Verantwortung.
 
 ## Lizenz
 

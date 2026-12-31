@@ -47,6 +47,10 @@ standby after inactivity, SoC protection (charge to minimum SoC), emergency shut
 the grid meter is lost for a minute, AC passthrough for the off-grid outlet, and syncing of
 min/max SoC, max charge/discharge power and PV export to the device.
 
+When *Smart Matching* changes between charging and discharging, it waits at least 9 seconds after the
+other direction has ended. This saves relay switches; meanwhile (about 10 to 15 seconds in practice) the grid
+covers the demand or takes the surplus.
+
 Not in the original: the switch `Discharge Lock Until Full` blocks discharging in the smart modes. It
 turns itself off when the battery reaches `Discharge Lock Release SoC` (default 100 %, e.g. 80 % to
 release earlier; never above the maximum allowed SoC). With the switch `Full Cycle Automatic`
@@ -61,7 +65,7 @@ Computed inside the integration and persisted across restarts:
 energy counters (`Energy Import`, `Energy Export`, `PV Import`, `PV Import Daily`),
 `RTE Total`, instantaneous and 24h-average import/export efficiency,
 `Indication Available/Required Energy`, relay switch counters, `Last Calibration`
-(and days) and `Home Energy Meter Target` / `Zero Import Duration Today`.
+(and days) and `Home Energy Meter Target` / `Home Energy Zero Import Duration Today`.
 Counters start at 0 on first install.
 
 ## Entities
@@ -72,7 +76,7 @@ Everything lives under one device named *Zendure*, so entity IDs are
 Most sensor IDs are identical to the original package.
 
 Options (polling interval, grid sensor, IP address, battery order) are available via the
-integration's *Configure* button.
+integration's *Configure* button. If the IP address of the device changes, enter the new one there.
 
 ## Dashboard
 

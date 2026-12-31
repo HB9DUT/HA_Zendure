@@ -51,7 +51,10 @@ class ZendureConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "no_serial"
                 else:
                     await self.async_set_unique_id(serial)
-                    self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+                    # The update listener in __init__.py already reloads the entry
+                    self._abort_if_unique_id_configured(
+                        updates={CONF_HOST: host}, reload_on_update=False
+                    )
                     return self.async_create_entry(
                         title=f"Zendure {report.get('product', '')}".strip(),
                         data={CONF_HOST: host},

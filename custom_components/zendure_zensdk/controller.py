@@ -45,6 +45,7 @@ from .const import (
     SETTING_MAX_SOC,
     SETTING_MIN_SOC,
     SETTING_MODE,
+    SETTING_PROTECTION_CHARGING,
     SETTING_PV_EXPORT_DISABLED,
     SETTING_SOC_PROTECTION_DISABLED,
     SETTING_STANDBY_DELAY,
@@ -108,7 +109,6 @@ class ZendureController:
         self._last_charging_mode: str | None = None
         self._charging_mode_since = time.monotonic()
         self._lock_armed = True
-        self._protection_charging = False
         self._ready = False
 
     # -- lifecycle -----------------------------------------------------------
@@ -146,6 +146,7 @@ class ZendureController:
             SETTING_DISCHARGE_LOCK: False,
             SETTING_DISCHARGE_LOCK_RELEASE_SOC: 100,
             SETTING_FULL_CYCLE_AUTO: True,
+            SETTING_PROTECTION_CHARGING: False,
             SETTING_PV_EXPORT_DISABLED: int(_f(p.get("gridReverse"))) == 2,
             **RECOMMENDED_DEFAULTS,
             **device,
@@ -173,6 +174,12 @@ class ZendureController:
             await self._on_mode_change(value)
         elif key in DEVICE_SYNCED:
             await self._sync_device_settings()
+
+    async def _set_protection_charging(self, active: bool) -> None:
+        """Remember (also over a restart) that the SoC protection is charging."""
+        if self.settings[SETTING_PROTECTION_CHARGING] != active:
+            self.settings[SETTING_PROTECTION_CHARGING] = active
+            await self._store.async_save(self.settings)
 
     async def async_set_recommended_defaults(self) -> None:
         for key, value in RECOMMENDED_DEFAULTS.items():
@@ -320,28 +327,29 @@ class ZendureController:
             MODE_STANDBY,
             *SMART_MODES,
         )
+        protection_charging = self.get(SETTING_PROTECTION_CHARGING)
         if not protection:
-            self._protection_charging = False
+            await self._set_protection_charging(False)
         # Stop path (upstream #317): independent of daylight/export and of the
         # exact read-back value (some devices report e.g. 1000 instead of 1200).
-        # The second condition is the original one, it covers a restart.
+        # The marker is only cleared once the stop was written, so a failed write
+        # is repeated. The second condition is the original one.
         elif soc >= min_soc and (
-            self._protection_charging
+            protection_charging
             or (round(soc) == round(min_soc) and set_charge == 1200)
         ):
-            self._protection_charging = False
-            if set_charge != 0:
-                await self._write(
-                    {"acMode": 1, "inputLimit": 0},
-                    "Battery SoC protection active, charge power 0 W",
-                )
+            if set_charge == 0 or await self._write(
+                {"acMode": 1, "inputLimit": 0},
+                "Battery SoC protection active, charge power 0 W",
+            ):
+                await self._set_protection_charging(False)
             return
         elif soc < min_soc and (
             self._daylight()
             or (meter is not None and meter < self.get(SETTING_START_CHARGING_AT))
         ):
-            if not self._protection_charging or set_charge == 0:
-                self._protection_charging = True
+            if not protection_charging or set_charge == 0:
+                await self._set_protection_charging(True)
                 await self._write(
                     {"acMode": 1, "inputLimit": 1200},
                     "Battery SoC protection active, charge power 1200 W",

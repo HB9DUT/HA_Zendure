@@ -12,7 +12,7 @@ Dokument beschreibt, wie wir prüfen, was davon relevant ist, und wie wir es üb
 | Original-Tag | `v20261113` |
 | Original-Commit | `d070d60d4f93d6a18157ea2cb259aa72bcb69c0d` (2026-11-13) |
 | Unsere Version zu diesem Stand | `1.4.0` |
-| Zuletzt geprüft | 2026-11-14: `v20261113` übernommen (Kapazitäten der Mix-Geräte, #341). Sonst nur Anführungszeichen in der Automation und `pvStatus` mit Standardwert (#344, bei uns schon durch `_f` abgedeckt). |
+| Zuletzt geprüft | 2026-12-31: keine neuen Commits seit `v20261113`, neues Issue #383. 2026-11-14: `v20261113` übernommen (Kapazitäten der Mix-Geräte, #341). Sonst nur Anführungszeichen in der Automation und `pvStatus` mit Standardwert (#344, bei uns schon durch `_f` abgedeckt). |
 
 **Nach jedem Abgleich diese Tabelle aktualisieren**, auch wenn nichts übernommen wurde (dann
 steht dort der geprüfte Tag). Die Versionen des Originals sind Daten wie `v20261007`.
@@ -144,15 +144,16 @@ erhalten bleiben.
 ## Offene Punkte im Original (beobachten)
 
 Auch ohne neuen Tag lohnt ein Blick auf die offenen Issues des Originals, denn sie betreffen Logik, die
-wir übernommen haben. Stand 2026-11-14, keiner davon ist im Original behoben:
+wir übernommen haben. Stand 2026-12-31, keiner davon ist im Original behoben:
 
 | Issue | Inhalt | Betrifft uns? |
 |---|---|---|
-| #317 | SoC-Schutz stoppt das Laden nicht: Der Stopp-Pfad (Leistung auf 0 W, wenn der Ladestand das Minimum erreicht) hängt hinter der Bedingung „Tageslicht oder Einspeisung“ und prüft exakte Gleichheit des Ladestands. Fällt die Bedingung während des Ladens weg, wird das Minimum übersprungen und das Gerät lädt mit 1200 W weiter, auch im Standby. Zweite Ursache (Kommentar 2026-11-10, SF 800 Plus): Das Gerät meldet nach `inputLimit: 1200` z. B. 1000 zurück, der Stopp verlangt aber genau 1200. | Bei uns behoben in 1.4.0, siehe „Bewusste Abweichungen“. |
+| #317 | SoC-Schutz stoppt das Laden nicht: Der Stopp-Pfad (Leistung auf 0 W, wenn der Ladestand das Minimum erreicht) hängt hinter der Bedingung „Tageslicht oder Einspeisung“ und prüft exakte Gleichheit des Ladestands. Fällt die Bedingung während des Ladens weg, wird das Minimum übersprungen und das Gerät lädt mit 1200 W weiter, auch im Standby. Zweite Ursache (Kommentar 2026-11-10, SF 800 Plus): Das Gerät meldet nach `inputLimit: 1200` z. B. 1000 zurück, der Stopp verlangt aber genau 1200. | Bei uns behoben in 1.4.0 und 1.4.1, siehe „Bewusste Abweichungen“. |
 | #275 | Der AC-Port bleibt nach einem kurzen Ladebefehl auf Laden (`acMode=1`) hängen, Smart Matching versorgt das Haus dann nicht mehr. Die Entladung wird nur gesendet, wenn sich die Leistung ändert, nicht wenn die Richtung falsch ist. | Möglich. Beim Entladen-Ausgleich schreiben wir nur `outputLimit`. Gerät-seitig, noch unbestätigt. |
 | #183 | `sensor.zendure_power` zeigt bei PV-Betrieb teils die falsche Richtung (Ableitung aus `pass`). | Gleiche Formel in `coordinator.py` (`power`). Betrifft Anlagen mit PV. |
-| #328 | Smart Matching bei SoC genau = Min-SoC: Der Entladen-Ausgleich verlangt SoC > Min, die Entladeleistung bleibt deshalb auf dem letzten Wert stehen. „Laden starten“ verlangt eine ruhende Batterie, also wird bei PV-Überschuss minutenlang weiter entladen und eingespeist, bis das BMS stoppt. Vorschlag im Issue: bei SoC <= Min nur noch herunterregeln bzw. `outputLimit` 0, wenn Einspeisung unter „Start Charging At“. Gemeldet auf einem SF 4000 Mix AC+. | Ja, `_smart` hat dieselben Bedingungen (`can_discharge` mit `soc > min_soc`). Eigener Fix offen. |
+| #328 | Smart Matching bei SoC genau = Min-SoC: Der Entladen-Ausgleich verlangt SoC > Min, die Entladeleistung bleibt deshalb auf dem letzten Wert stehen. „Laden starten“ verlangt eine ruhende Batterie, also wird bei PV-Überschuss minutenlang weiter entladen und eingespeist, bis das BMS stoppt. Vorschlag im Issue: bei SoC <= Min nur noch herunterregeln bzw. `outputLimit` 0, wenn Einspeisung unter „Start Charging At“. Gemeldet auf einem SF 4000 Mix AC+. | Ja, `_smart` hat dieselben Bedingungen (`can_discharge` mit `soc > min_soc`). Mit `Full Cycle Automatic` (Standard an) stoppt die Entladesperre das Entladen beim Min-SoC. Ist der Schalter aus, ist ein eigener Fix offen. |
 | #331 | Off-Grid: Die Leistung der Off-Grid-Steckdose zählt als Entladung ins Haus (Ableitung aus `packInputPower`), das Haus wird überversorgt und es wird eingespeist; im Leerlauf bleibt die Leistung negativ, Laden startet nie. Die AC-Durchleitungsregel greift nur bei exakter Gleichheit. Vorschlag: `gridOffPower` von `packInputPower` abziehen. | Ja, gleiche Formel in `coordinator.py` (`power`) und gleiche Regel in `_system`. Nur bei Nutzung der Off-Grid-Steckdose. |
+| #383 | Die 9-Sekunden-Pause zwischen Laden und Entladen wird umgangen: Eine einzige Messung mit 0 W setzt den Lademodus auf Standby, danach startet sofort die Gegenrichtung. Folge: mehr Relais-Wechsel. | Ja, `charging_settled` und `discharging_settled` in `_smart` haben dieselbe Bedingung. Eigener Fix offen. |
 
 Nicht relevant: #313 (Probleme mit YAML-Helfern unter Home Assistant 2026.10, bei einer Integration nicht
 vorhanden), #316 (geschlossen, Konfiguration der Standby-Verzögerung), #339 (Template-Fehler mit
@@ -169,10 +170,11 @@ sondern bei einer Änderung des Originals bewusst entscheiden.
 - Alle Bedingungen und Regeln mit `dynamic_*` (Dynamic-Modi, „Dynamic charging/discharging check“,
   `dynamic_charging_running`, `dynamic_discharging_running`, Nordpool-Sensoren) fehlen. Wo sie im Original
   „aus“ sein müssen, ist die Bedingung bei uns immer erfüllt.
-- SoC-Schutz (Laden bis Min-SoC, Original-Issue #317): Ein Merker `_protection_charging` hält fest, dass der
-  Schutz lädt. Der Stopp (`inputLimit` 0) greift bei SoC >= Min-SoC unabhängig von Tageslicht/Einspeisung und
+- SoC-Schutz (Laden bis Min-SoC, Original-Issue #317): Ein Merker `protection_charging` hält fest, dass der
+  Schutz lädt. Er wird mit den Einstellungen gespeichert (übersteht einen Neustart) und erst gelöscht, wenn der
+  Stopp erfolgreich geschrieben wurde; ein fehlgeschlagener Stopp wird beim nächsten Durchlauf wiederholt. Der Stopp (`inputLimit` 0) greift bei SoC >= Min-SoC unabhängig von Tageslicht/Einspeisung und
   vom zurückgemeldeten `inputLimit`. Die Stopp-Bedingung des Originals (SoC gerundet = Min, Ladeleistung 1200 W)
-  gilt zusätzlich, für den Fall eines Neustarts während des Schutzladens. 1200 W wird nur geschrieben, wenn der
+  gilt zusätzlich. 1200 W wird nur geschrieben, wenn der
   Schutz noch nicht lädt oder das Gerät 0 W meldet, nicht bei jeder Abweichung des zurückgemeldeten Werts.
 - *Manual* bei 0 W: Das Original hat zwei Regeln, die bei 0 W abwechselnd greifen (Laden und Entladen
   umschalten). Bei uns: positiv = laden, negativ = entladen, 0 = stoppen. Geprüft wird nur das jeweils

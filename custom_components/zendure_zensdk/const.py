@@ -61,6 +61,8 @@ SETTING_DISCHARGE_LOCK = "discharge_lock"
 SETTING_DISCHARGE_LOCK_RELEASE_SOC = "discharge_lock_release_soc"
 SETTING_FULL_CYCLE_AUTO = "full_cycle_auto"
 SETTING_MODE = "mode"
+# Internal marker (no entity): the SoC protection is charging; kept over restarts
+SETTING_PROTECTION_CHARGING = "protection_charging"
 
 # Recommended defaults (same as the upstream "set default settings" button)
 RECOMMENDED_DEFAULTS = {
